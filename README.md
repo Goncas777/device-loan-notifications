@@ -16,6 +16,9 @@ npm ci
 FUNCTIONS_WORKER_RUNTIME=node AzureWebJobsSecretStorageType=files npm start
 ```
 
+You can also run `make install` once and `make start` to launch the service.
+Use `make build` to compile it or `make test` in a second terminal while it is running.
+
 Two environment variables enable execution of the health check without needing
 to provide a local settings file (`local.settings.json`) or connect to Azure.
 `npm start` then builds the TypeScript and hosts the application on
