@@ -16,7 +16,7 @@ test("collection email uses the device and the recorded deadline", () => {
   const email = createLoanEmail(readLoanEvent(JSON.stringify(collection)));
   assert.equal(email.to, "student-abcdef1234567890@example.invalid");
   assert.equal(email.subject, "Device collection confirmed");
-  assert.match(email.body, /dell-001.*1 Dec 2026, 10:00 UTC/);
+  assert.match(email.body, /Dell Latitude 5440 \(dell-001\).*1 Dec 2026, 10:00 UTC/);
   assert.match(email.body, /return it by 3 Dec 2026, 10:00 UTC/);
 });
 

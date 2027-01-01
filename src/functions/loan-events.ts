@@ -1,7 +1,10 @@
 import { app } from "@azure/functions";
+import { createLoanDelivery } from "../deliver-loan-emails";
 import { readLoanEvent } from "../loan-event";
 import { createAvailabilityEmail, createLoanEmail } from "../loan-email";
 import { getLoanState, getSubscriberRefs } from "../subscribers";
+
+let deliver: ReturnType<typeof createLoanDelivery>;
 
 if (process.env.LOAN_QUEUE_STORAGE) {
   app.storageQueue("loanEvents", {
@@ -9,6 +12,13 @@ if (process.env.LOAN_QUEUE_STORAGE) {
     connection: "LOAN_QUEUE_STORAGE",
     handler: async (message, context) => {
       const event = readLoanEvent(message);
+      if (process.env.EMAIL_MODE === "brevo") {
+        deliver ??= createLoanDelivery(getLoanState(), process.env);
+        await deliver(event);
+        context.log(`Processed ${event.type} notifications`);
+        return;
+      }
+
       const emails = [createLoanEmail(event)];
 
       if (event.type === "returned") {

@@ -37,7 +37,7 @@ loan API. In the notifications container run `az login` with an account
 that can read the container. In Azure, grant the app's managed identity
 the Cosmos DB Built-in Data Reader role on `loan-state`.
 
-If both settings are absent, the service logs a warning on returns and
+In mock mode, if both settings are absent, the service logs a warning on returns and
 only generates the borrower's confirmation. If the lookup fails, the
 queue trigger fails so the message can be retried.
 
@@ -85,3 +85,70 @@ This verifies both the HTTP return code and data – including the service
 name – from the service. [.github/workflows/ci.yml](.github/workflows/ci.yml)
 defines a CI pipeline which builds this project, starts the host and executes
 this test on pull requests targeting `main` and pushes to `main`.
+
+## Brevo delivery test
+
+Set BREVO_API_KEY, BREVO_SENDER_NAME and BREVO_SENDER_EMAIL under Values in
+local.settings.json. Use a verified sender and keep the key out of Git.
+
+Run `npm run build` then `node scripts/send-test-email.js` to send one real
+email to the sender's own address. This manual test bypasses mock mode.
+A message ID confirms acceptance by Brevo. Check delivery in the transactional
+logs or inbox.
+
+## Queue delivery
+
+Leave `EMAIL_MODE=mock` for development. Only the exact value `brevo`
+enables real delivery. Use an isolated queue and controlled accounts for
+testing. Switching modes also affects messages already waiting in the queue.
+
+Real delivery requires the Brevo and Auth0 settings below and above, read
+access to `loan-state` and a separate Cosmos container `email-deliveries`
+in the same database, partitioned by `/poolId`. Grant the worker read,
+create, replace and delete access to delivery records only. The worker
+checks the reservation against the event and looks up verified addresses
+in Auth0. Missing users and unverified addresses are skipped.
+
+Each reservation, notification type and student has a unique delivery
+record. Accepted messages are skipped on retry. Auth0 failures and explicit
+Brevo client rejections such as HTTP 429 allow another attempt. A timeout,
+server error or interrupted send leaves a pending record. Check Brevo's
+transactional history before resolving it or replaying a failed message.
+Review exhausted retries in `device-loan-events-poison`. Acceptance does
+not prove delivery. Return alerts use current subscriptions on each attempt.
+
+## Rehearsing a loan cycle
+
+Run `npm run build` and `node --test test/delivery.test.js`. The offline
+rehearsal calls the queue handler with fake Cosmos, Auth0 and Brevo responses.
+It replays collection and return for a borrower subscribed to the same model.
+Expect three accepted requests in memory, including one availability alert.
+No live credentials, running host or queue are needed.
+
+For a read-only check with the development database and Auth0, run
+`node scripts/rehearse-emails.js DEVICE_ID COLLECTION_MINUTE RETURN_MINUTE`
+after building. Both times are UTC in `YYYY-MM-DDTHH:mm` format.
+Use a completed test loan in `main-campus` with the borrower as the
+only subscriber and their verified address matching the configured sender.
+The script requires mock mode. It reconstructs both events without consuming
+the queue, checks the Brevo payloads locally and replays the events using
+in-memory delivery records. It cannot verify delivery or Cosmos write access.
+
+For a separately authorised live test, keep the development host in mock
+mode. Use an isolated empty queue and test partition with a fresh reservation,
+one controlled verified borrower and only that borrower subscribed. Confirm
+the worker can write delivery records before starting. Limit the run to
+three emails and stop on unexpected recipients or pending records. Check
+acceptance against delivery in Brevo before considering any retry.
+
+## Student email lookup
+
+Create a separate Auth0 machine-to-machine application for notifications.
+Grant only read:users on the Auth0 Management API. This permission can read
+users across the tenant. Keep its credentials on the server.
+
+In local.settings.json, set AUTH0_DOMAIN (hostname only),
+AUTH0_MANAGEMENT_CLIENT_ID and AUTH0_MANAGEMENT_CLIENT_SECRET under Values.
+Run `npm run build` then `node scripts/check-student-email.js "auth0|TEST_USER_ID"`
+with a test student's full Auth0 ID. The check reports whether a verified
+email exists without printing the address or sending a message.
