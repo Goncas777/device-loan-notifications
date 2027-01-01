@@ -25,9 +25,17 @@ test("only distinct students subscribed to the returned model receive alerts", a
   for (const ref of refs) {
     const email = createAvailabilityEmail("dell", ref);
     assert.match(email.to, /^student-[a-f0-9]{16}@example\.invalid$/);
-    assert.equal(email.subject, "Device available: dell");
-    assert.match(email.body, /dell has been returned/);
+    assert.equal(email.subject, "Availability update: dell");
+    assert.match(email.body, /has been returned/);
+    assert.match(email.body, /Model: dell/);
   }
+});
+
+test("iPad alerts use the catalogue name", () => {
+  const email = createAvailabilityEmail("apple-ipad-10", "abcdef1234567890");
+  assert.equal(email.subject, "Availability update: Apple iPad 10th Generation");
+  assert.match(email.body, /Model: Apple iPad 10th Generation/);
+  assert.doesNotMatch(email.body, /apple-ipad-10/);
 });
 
 test("no alerts are created when nobody subscribes", async () => {

@@ -117,6 +117,30 @@ transactional history before resolving it or replaying a failed message.
 Review exhausted retries in `device-loan-events-poison`. Acceptance does
 not prove delivery. Return alerts use current subscriptions on each attempt.
 
+## Rehearsing a loan cycle
+
+Run `npm run build` and `node --test test/delivery.test.js`. The offline
+rehearsal calls the queue handler with fake Cosmos, Auth0 and Brevo responses.
+It replays collection and return for a borrower subscribed to the same model.
+Expect three accepted requests in memory, including one availability alert.
+No live credentials, running host or queue are needed.
+
+For a read-only check with the development database and Auth0, run
+`node scripts/rehearse-emails.js DEVICE_ID COLLECTION_MINUTE RETURN_MINUTE`
+after building. Both times are UTC in `YYYY-MM-DDTHH:mm` format.
+Use a completed test loan in `main-campus` with the borrower as the
+only subscriber and their verified address matching the configured sender.
+The script requires mock mode. It reconstructs both events without consuming
+the queue, checks the Brevo payloads locally and replays the events using
+in-memory delivery records. It cannot verify delivery or Cosmos write access.
+
+For a separately authorised live test, keep the development host in mock
+mode. Use an isolated empty queue and test partition with a fresh reservation,
+one controlled verified borrower and only that borrower subscribed. Confirm
+the worker can write delivery records before starting. Limit the run to
+three emails and stop on unexpected recipients or pending records. Check
+acceptance against delivery in Brevo before considering any retry.
+
 ## Student email lookup
 
 Create a separate Auth0 machine-to-machine application for notifications.

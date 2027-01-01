@@ -61,7 +61,7 @@ function setup(subscribers = [], responses = []) {
     if (user === "missing") return new Response(null, { status: 404 });
     return Response.json({ email: user + "@example.org", email_verified: user !== "unverified" });
   }
-  return { deliver: createLoanDelivery(state, settings, request), messages, records };
+  return { deliver: createLoanDelivery(state, settings, request), messages, records, state, request };
 }
 
 test("collection ignores queue addresses, checks the borrower and includes the deadline", async () => {
@@ -88,7 +88,7 @@ test("return and availability are separate, with verified subscribers only", asy
   await deliver(returned);
   await deliver(returned);
   assert.deepEqual(messages.map(m => m.subject), [
-    "Device return confirmed", "Device available: dell", "Device available: dell",
+    "Device return confirmed", "Availability update: dell", "Availability update: dell",
   ]);
   assert.equal(messages[2].to[0].email, "other@example.org");
   assert.doesNotMatch(JSON.stringify([...records.values()]), /auth0|@/);
@@ -117,16 +117,44 @@ test("concurrent consumers cannot both send a confirmation", async () => {
   assert.equal(messages.length, 1);
 });
 
-test("default queue mode only logs a fictitious address", async t => {
+function queueHandler(t, env) {
   const { app } = require("@azure/functions");
   const original = process.env;
   t.after(() => { process.env = original; });
-  process.env = { LOAN_QUEUE_STORAGE: "fake" };
+  process.env = { LOAN_QUEUE_STORAGE: "fake", ...env };
   let handler;
   t.mock.method(app, "storageQueue", (_, options) => { handler = options.handler; });
-  require("../dist/src/functions/loan-events.js");
+  const path = require.resolve("../dist/src/functions/loan-events.js");
+  delete require.cache[path];
+  t.after(() => { delete require.cache[path]; });
+  require(path);
+  return handler;
+}
+
+test("default queue mode only logs a fictitious address", async t => {
+  const handler = queueHandler(t, {});
   const logs = [];
   await handler(JSON.stringify(collected), { log: line => logs.push(line) });
   assert.equal(logs.length, 1);
   assert.match(logs[0], /^\[Mock email\].*@example.invalid/);
+});
+
+test("offline queue rehearsal creates three distinct messages even after replay", async t => {
+  const { state, request, messages, records } = setup(["auth0|owner"]);
+  t.mock.method(require("../dist/src/subscribers.js"), "getLoanState", () => state);
+  const http = t.mock.method(globalThis, "fetch", request);
+  const handler = queueHandler(t, { ...settings, EMAIL_MODE: "brevo" });
+  const logs = [];
+  for (const event of [collected, returned, collected, returned]) {
+    await handler(JSON.stringify(event), { log: line => logs.push(line) });
+  }
+  const tokens = http.mock.calls.filter(c => c.arguments[0] === "https://test.auth0.com/oauth/token");
+  assert.equal(tokens.length, 1);
+  assert.deepEqual(messages.map(m => m.subject), [
+    "Device collection confirmed", "Device return confirmed", "Availability update: dell",
+  ]);
+  for (const message of messages) assert.deepEqual(message.to, [{ email: "owner@example.org" }]);
+  assert.equal(records.size, 3);
+  for (const record of records.values()) assert.equal(record.status, "accepted");
+  assert.doesNotMatch(logs.join(" "), /@|auth0\||fake/);
 });
