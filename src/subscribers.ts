@@ -17,18 +17,21 @@ export function getLoanState() {
   return client.database(COSMOS_DATABASE).container("loan-state");
 }
 
-export async function getSubscriberRefs(container: Container, poolId: string, modelId: string) {
+export async function getSubscriberIds(container: Container, poolId: string, modelId: string) {
   const { resources } = await container.items.query<string>({
     query: `SELECT VALUE c.studentId FROM c
             WHERE c.type = "subscription" AND c.modelId = @modelId`,
     parameters: [{ name: "@modelId", value: modelId }],
   }, { partitionKey: poolId }).fetchAll();
 
-  const refs = new Set<string>();
-  for (const id of resources) {
-    if (typeof id !== "string" || !id.trim()) continue;
-    // Use the same mock recipient as the API's collection and return events.
-    refs.add(createHash("sha256").update(id).digest("hex").slice(0, 16));
-  }
-  return refs;
+  return new Set(resources.filter(id => typeof id === "string" && id.trim()));
+}
+
+export function studentRef(id: string) {
+  return createHash("sha256").update(id).digest("hex").slice(0, 16);
+}
+
+export async function getSubscriberRefs(container: Container, poolId: string, modelId: string) {
+  const ids = await getSubscriberIds(container, poolId, modelId);
+  return new Set(Array.from(ids, studentRef));
 }
