@@ -4,11 +4,15 @@ This Azure Functions app processes device loan events independently of the loan 
 
 ## Loan events
 
-Set `LOAN_QUEUE_STORAGE` on both Function Apps to the same storage
-connection string. The API publishes to `device-loan-events` after a
+For Azurite, set `LOAN_QUEUE_STORAGE` on both hosts to the same connection
+string. On Azure, point `LOAN_QUEUE_STORAGE__queueServiceUri` on both apps
+to the same queue service. Set `LOAN_QUEUE_STORAGE__credential` to
+`managedidentity` and `LOAN_QUEUE_STORAGE__clientId` to the client ID of
+each app's managed identity. Give the worker permission to read and process
+messages. The API publishes to `device-loan-events` after a
 successful collection or return. Each event includes the reservation,
 pool, model and device IDs, a student reference and the times recorded
-by the API. Leave the setting unset for health checks only.
+by the API. Omit the queue connection settings to run health checks only.
 
 ## Mock emails
 
