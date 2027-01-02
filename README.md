@@ -14,6 +14,21 @@ successful collection or return. Each event includes the reservation,
 pool, model and device IDs, a student reference and the times recorded
 by the API. Omit the queue connection settings to run health checks only.
 
+## Deploying to Test
+
+A push to `main` builds and tests the project before publishing the Linux
+package to the `Test` Function App. Restrict its GitHub environment to
+`main` and federate a dedicated Azure identity for the matching repository
+and environment. Use the repository's OIDC subject with owner and repository
+IDs when GitHub emits it in that format.
+
+Set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
+`AZURE_RESOURCE_GROUP` and `AZURE_FUNCTIONAPP_NAME` in `Test`. The identity
+needs OneDeploy and verification access to this Function App, plus read
+access to its Flex Consumption plan.
+
+The workflow checks `EMAIL_MODE=mock` before publishing and checks health and the registered queue trigger after publishing.
+
 ## Mock emails
 
 The queue trigger logs a plain text preview marked `[Mock email]`.
