@@ -6,7 +6,7 @@ import { getLoanState, getSubscriberRefs } from "../subscribers";
 
 let deliver: ReturnType<typeof createLoanDelivery>;
 
-if (process.env.LOAN_QUEUE_STORAGE) {
+if (process.env.LOAN_QUEUE_STORAGE || process.env.LOAN_QUEUE_STORAGE__queueServiceUri) {
   app.storageQueue("loanEvents", {
     queueName: "device-loan-events",
     connection: "LOAN_QUEUE_STORAGE",

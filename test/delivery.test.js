@@ -121,7 +121,7 @@ function queueHandler(t, env) {
   const { app } = require("@azure/functions");
   const original = process.env;
   t.after(() => { process.env = original; });
-  process.env = { LOAN_QUEUE_STORAGE: "fake", ...env };
+  process.env = env;
   let handler;
   t.mock.method(app, "storageQueue", (_, options) => { handler = options.handler; });
   const path = require.resolve("../dist/src/functions/loan-events.js");
@@ -131,19 +131,32 @@ function queueHandler(t, env) {
   return handler;
 }
 
-test("default queue mode only logs a fictitious address", async t => {
-  const handler = queueHandler(t, {});
+async function checkMockQueue(t, env) {
+  const handler = queueHandler(t, env);
   const logs = [];
   await handler(JSON.stringify(collected), { log: line => logs.push(line) });
   assert.equal(logs.length, 1);
   assert.match(logs[0], /^\[Mock email\].*@example.invalid/);
+}
+
+test("the Azurite queue logs a fictitious address by default", async t => {
+  await checkMockQueue(t, { LOAN_QUEUE_STORAGE: "UseDevelopmentStorage=true" });
+});
+
+test("the managed identity queue consumes messages in mock mode", async t => {
+  await checkMockQueue(t, {
+    LOAN_QUEUE_STORAGE__queueServiceUri: "https://teststorage.queue.core.windows.net",
+    LOAN_QUEUE_STORAGE__credential: "managedidentity",
+    LOAN_QUEUE_STORAGE__clientId: "test-client",
+    EMAIL_MODE: "mock",
+  });
 });
 
 test("offline queue rehearsal creates three distinct messages even after replay", async t => {
   const { state, request, messages, records } = setup(["auth0|owner"]);
   t.mock.method(require("../dist/src/subscribers.js"), "getLoanState", () => state);
   const http = t.mock.method(globalThis, "fetch", request);
-  const handler = queueHandler(t, { ...settings, EMAIL_MODE: "brevo" });
+  const handler = queueHandler(t, { ...settings, LOAN_QUEUE_STORAGE: "fake", EMAIL_MODE: "brevo" });
   const logs = [];
   for (const event of [collected, returned, collected, returned]) {
     await handler(JSON.stringify(event), { log: line => logs.push(line) });
